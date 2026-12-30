@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: x <x@x>
+Date: Sun, 29 Nov 2026 13:03:07 +0100
+Subject: [PATCH] Serein: anchor the Metal layer top left during macOS live
+ resize
+
+With the default gravity (resize), a frame of the old size is stretched to the window's new bounds
+while a window edge is dragged, so the content wobbles. Anchor it to the visual top left instead;
+the layer's contents are flipped in an AppKit view, where that is kCAGravityBottomLeft.
+---
+ crates/egui-wgpu/Cargo.toml   |  5 ++++-
+ crates/egui-wgpu/src/winit.rs | 22 ++++++++++++++++++++--
+ 2 files changed, 24 insertions(+), 3 deletions(-)
+
+diff --git a/crates/egui-wgpu/Cargo.toml b/crates/egui-wgpu/Cargo.toml
+index 002396a..95ec45c 100644
+--- a/crates/egui-wgpu/Cargo.toml
++++ b/crates/egui-wgpu/Cargo.toml
+@@ -54,7 +54,7 @@ fragile-send-sync-non-atomic-wasm = ["wgpu/fragile-send-sync-non-atomic-wasm"]
+ ## Enables the macOS live-resize jitter fix, which uses `present_with_transaction`.
+ ## This requires the `wgpu/metal` backend. Disable this feature if you want to use egui-wgpu
+ ## with a different backend (e.g. Vulkan or GL) on macOS without pulling in Metal.
+-macos-window-resize-jitter-fix = ["wgpu/metal"]
++macos-window-resize-jitter-fix = ["wgpu/metal", "dep:objc2-quartz-core"]
+ 
+ ## Lets egui present above the child windows of its window on Windows,
+ ## see `WgpuConfiguration::present_above_child_windows`.
+@@ -79,6 +79,9 @@ wgpu = { workspace = true, features = ["wgsl", "web"] }
+ egui = { workspace = true, optional = true, default-features = false }
+ winit = { workspace = true, optional = true, default-features = false }
+ 
++[target.'cfg(target_os = "macos")'.dependencies]
++objc2-quartz-core = { version = "0.3.2", default-features = false, optional = true, features = ["std", "CALayer", "CAMetalLayer"] }
++
+ [target.'cfg(target_os = "windows")'.dependencies]
+ windows = { workspace = true, optional = true, features = [
+   "Win32_Foundation",
+diff --git a/crates/egui-wgpu/src/winit.rs b/crates/egui-wgpu/src/winit.rs
+index 1370f00..9d6617a 100644
+--- a/crates/egui-wgpu/src/winit.rs
++++ b/crates/egui-wgpu/src/winit.rs
+@@ -831,8 +831,26 @@ impl Painter {
+         state.update_present_with_transaction();
+ 
+         #[cfg(all(target_os = "macos", feature = "macos-window-resize-jitter-fix"))]
+-        if let Some(render_state) = &self.render_state {
+-            Self::configure_surface(state, render_state, &self.config.surface);
++        {
++            // SAFETY: `as_hal::<Metal>()` returns `None` unless this surface is backed by wgpu's
++            // Metal backend.
++            unsafe {
++                if let Some(hal_surface) = state.surface.as_hal::<wgpu::hal::api::Metal>() {
++                    // Anchor a frame of the old size to the window's top left instead of
++                    // stretching it to the new bounds (the default), which wobbles during live
++                    // resize. "Top" is in the layer's own space, flipped in an AppKit view.
++                    let layer = hal_surface.render_layer().lock();
++                    layer.setContentsGravity(if layer.contentsAreFlipped() {
++                        objc2_quartz_core::kCAGravityBottomLeft
++                    } else {
++                        objc2_quartz_core::kCAGravityTopLeft
++                    });
++                }
++            }
++
++            if let Some(render_state) = &self.render_state {
++                Self::configure_surface(state, render_state, &self.config.surface);
++            }
+         }
+     }
+ 

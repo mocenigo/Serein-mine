@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.95"
 name = "egui-wgpu"
-version = "0.37.0"
+version = "0.38.1"
 authors = [
     "Nils Hasenbanck <nils@hasenbanck.de>",
     "embotech <opensource@embotech.com>",
@@ -67,6 +67,10 @@ macos-window-resize-jitter-fix = [
     "dep:objc2-quartz-core",
 ]
 wayland = ["winit?/wayland"]
+windows-present-above-child-windows = [
+    "dep:windows",
+    "wgpu/dx12",
+]
 winit = [
     "dep:winit",
     "winit/rwh_06",
@@ -95,15 +99,15 @@ version = "0.2.12"
 
 [dependencies.egui]
 git = "https://github.com/emilk/egui"
-rev = "41a2b3f6910861d61018ca7b57090827191f124a"
-version = "0.37.0"
+rev = "74e4dac7ac472446af76e8e6ec85581bb777fdfb"
+version = "0.38.1"
 optional = true
 default-features = false
 
 [dependencies.epaint]
 git = "https://github.com/emilk/egui"
-rev = "41a2b3f6910861d61018ca7b57090827191f124a"
-version = "0.37.0"
+rev = "74e4dac7ac472446af76e8e6ec85581bb777fdfb"
+version = "0.38.1"
 features = ["bytemuck"]
 default-features = false
 
@@ -125,7 +129,7 @@ version = "0.5.1"
 version = "1.1"
 
 [dependencies.wgpu]
-version = "30.0"
+version = "31.0"
 features = [
     "std",
     "wgsl",
@@ -147,6 +151,15 @@ features = [
 ]
 optional = true
 default-features = false
+
+[target.'cfg(target_os = "windows")'.dependencies.windows]
+version = "0.62.2"
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_DirectComposition",
+    "Win32_System_LibraryLoader",
+]
+optional = true
 
 [lints.clippy]
 allow_attributes = "warn"
